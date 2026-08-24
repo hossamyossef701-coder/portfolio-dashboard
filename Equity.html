@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Equity">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%2305070d'/%3E%3Cpath d='M15 70 L35 50 L50 60 L85 25' stroke='%2300E5FF' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Equity</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #05070d; --panel: rgba(15, 20, 30, 0.7); --border: rgba(0, 229, 255, 0.15);
+    --cyan: #00E5FF; --violet: #B026FF; --orange: #FFA726; --pos: #00FFA3; --neg: #FF2E63;
+    --text: #c9d1d9; --text-dim: #6b7684;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif;
+    background-image: radial-gradient(circle at 20% 0%, rgba(0,229,255,0.06), transparent 40%), radial-gradient(circle at 80% 30%, rgba(176,38,255,0.05), transparent 40%);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #gate {
+    position: fixed; inset: 0; background: var(--bg); z-index: 100;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 20px;
+  }
+  #gate h2 { font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); margin: 0 0 6px; }
+  #gate input {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 12px 16px; border-radius: 8px; font-size: 15px; width: 240px; text-align: center;
+  }
+  #gate input:focus { outline: none; border-color: var(--cyan); }
+  #gate button {
+    background: rgba(0,229,255,0.15); border: 1px solid var(--cyan); color: var(--cyan);
+    padding: 12px 24px; border-radius: 8px; font-size: 14px; cursor: pointer;
+  }
+  #gate .err { color: var(--neg); font-size: 12px; min-height: 16px; }
+
+  #app { display: none; }
+
+  #header { padding: 16px 20px 0; }
+  #header .row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+  #header h1 { font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; margin: 0; color: var(--text); font-weight: 700; text-align: center; }
+  #header .live { font-size: 11px; color: var(--text-dim); display: flex; align-items: center; justify-self: end; }
+  #header::after { content: ''; display: block; height: 2px; margin-top: 12px; background: linear-gradient(90deg, transparent, var(--cyan), var(--violet), transparent); background-size: 200% 100%; animation: flow 5s linear infinite; opacity: 0.55; }
+  @keyframes flow { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); animation: pulse 2s ease-in-out infinite; display: inline-block; margin-right: 6px; }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(1.4); } }
+
+  #toolbar { display: flex; gap: 8px; align-items: center; padding: 14px 20px; flex-wrap: wrap; }
+  #toolbar .group { display: flex; gap: 4px; padding-right: 12px; border-right: 1px solid var(--border); }
+  #toolbar .group:last-child { border-right: none; margin-left: auto; }
+  #toolbar button { background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 12px; backdrop-filter: blur(8px); transition: all 0.15s ease; }
+  #toolbar button:hover { border-color: var(--cyan); }
+  #toolbar button.active { background: rgba(0,229,255,0.15); border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(0,229,255,0.25); }
+  #status { font-size: 11px; color: var(--text-dim); }
+
+  #statStrip { display: flex; gap: 10px; padding: 0 20px 16px; flex-wrap: wrap; }
+  .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; min-width: 128px; backdrop-filter: blur(8px); }
+  .stat-value { font-size: 18px; font-weight: 700; font-family: 'SF Mono','Roboto Mono',monospace; transition: filter 0.2s; color: var(--text); }
+  .stat-value.pos { color: var(--pos); } .stat-value.neg { color: var(--neg); }
+  .stat-value.blurred { filter: blur(8px); user-select: none; }
+  .stat-label { font-size: 10px; color: var(--text-dim); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+
+  #chartWrap { padding: 0 20px; }
+  #chart { width: 100%; height: 58vh; position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: crosshair; }
+
+  .measure-rect { position: absolute; border: 1.5px dashed; pointer-events: none; z-index: 5; }
+  .measure-arrow { position: absolute; font-size: 16px; pointer-events: none; z-index: 6; text-shadow: 0 0 6px currentColor; }
+  #measureBox { position: absolute; background: rgba(10,14,22,0.95); border: 1px solid var(--cyan); border-radius: 8px; padding: 10px 14px; font-size: 13px; pointer-events: none; z-index: 10; box-shadow: 0 0 20px rgba(0,229,255,0.2); backdrop-filter: blur(8px); display: none; }
+  #measureBox .row { display: flex; justify-content: space-between; gap: 20px; padding: 3px 0; font-family: monospace; }
+  .pos { color: var(--pos); } .neg { color: var(--neg); }
+
+  #metricsPanel, .heatmap-block { margin: 20px 20px 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; backdrop-filter: blur(8px); overflow: hidden; }
+  #metricsPanel h3 { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cyan); font-weight: 600; }
+  #metricsTableWrap { max-height: 440px; overflow-y: auto; }
+  #metricsTable { width: 100%; border-collapse: collapse; font-family: monospace; font-size: 12px; }
+  #metricsTable th { padding: 10px 18px; text-align: center; vertical-align: middle; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); color: var(--text-dim); position: sticky; top: 0; }
+  #metricsTable th.th-portfolio { color: var(--cyan); } #metricsTable th.th-btc { color: var(--orange); }
+  #metricsTable td { padding: 8px 18px; border-bottom: 1px solid rgba(255,255,255,0.04); white-space: nowrap; }
+  #metricsTable .m-label { color: var(--text-dim); font-family: -apple-system, sans-serif; white-space: normal; text-align: left; }
+  #metricsTable td:not(.m-label) { text-align: right; }
+
+  .heatmap-block.portfolio-block { border-left: 3px solid var(--cyan); }
+  .heatmap-block.btc-block { border-left: 3px solid var(--orange); }
+  .heatmap-title { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; }
+
+  #heatmapsSection { display: flex; flex-direction: column; gap: 20px; margin-bottom: 40px; }
+  .heatmap-scroll { overflow-x: auto; }
+  .heatmap-table { border-collapse: collapse; font-family: monospace; font-size: 11px; white-space: nowrap; width: 100%; }
+  .heatmap-table th { padding: 8px 10px; text-align: center; vertical-align: middle; color: var(--text-dim); border-bottom: 1px solid var(--border); font-weight: 600; }
+  .heatmap-table td { padding: 8px 10px; text-align: center; }
+  .heatmap-table td.year-cell { font-weight: 700; color: var(--text); background: rgba(255,255,255,0.03); }
+  .heatmap-table td.gloss-cell { background-image: linear-gradient(160deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 55%); font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <h2>Enter Access Key</h2>
+  <input type="password" id="gateInput" placeholder="Secret" autocapitalize="off" autocorrect="off">
+  <button id="gateSubmit">Unlock</button>
+  <div class="err" id="gateErr"></div>
+</div>
+
+<div id="app">
+  <div id="header">
+    <div class="row">
+      <div class="spacer"></div>
+      <h1>Portfolio Equity Engine</h1>
+      <div class="live"><span class="pulse-dot"></span><span id="status">Loading…</span></div>
+    </div>
+  </div>
+
+  <div id="toolbar">
+    <div class="group">
+      <button id="btnNet" class="active">Net</button>
+      <button id="btnGross">Gross</button>
+      <button id="btnBTC">BTC B&H</button>
+    </div>
+    <div class="group">
+      <button data-range="7">1W</button>
+      <button data-range="30">1M</button>
+      <button data-range="90">3M</button>
+      <button data-range="180">6M</button>
+      <button data-range="365">1Y</button>
+      <button data-range="all">All</button>
+    </div>
+    <div class="group"><button id="btnLog">Log</button></div>
+    <div class="group">
+      <button id="btnMeasureTool">Measure</button>
+      <button id="btnPriceRange">Price Range</button>
+      <button id="btnDateRange">Date Range</button>
+    </div>
+    <div class="group">
+      <button id="btnPrivacy">🔒 Privacy</button>
+      <button id="btnRefresh">↻ Refresh</button>
+    </div>
+  </div>
+
+  <div id="statStrip"></div>
+  <div id="chartWrap"><div id="chart"></div></div>
+
+  <div id="metricsPanel">
+    <h3>Performance Metrics</h3>
+    <div id="metricsTableWrap">
+      <table id="metricsTable">
+        <thead><tr><th>Metric</th><th class="th-portfolio">Portfolio</th><th class="th-btc">BTC B&H</th><th>Delta</th></tr></thead>
+        <tbody id="metricsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="heatmapsSection">
+    <div class="heatmap-block portfolio-block"><div id="portMonthlyHeatmap"></div></div>
+    <div class="heatmap-block btc-block"><div id="btcMonthlyHeatmap"></div></div>
+    <div class="heatmap-block portfolio-block"><div id="portQuarterlyHeatmap"></div></div>
+    <div class="heatmap-block btc-block"><div id="btcQuarterlyHeatmap"></div></div>
+  </div>
+</div>
+
+<script>
+const BASE_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyzvA5k5IAXRtOHs80l9hJVhlIWWDxA143VbmwLH1bvkc2GcRCd_eSt_mKoRBfyvauP/exec';
+const PRIVACY_INDICES = new Set([0, 2, 3, 7, 8]);
+const STORAGE_KEY = 'equitySecret';
+
+// ── Access gate: password stored only in this phone's localStorage, never
+// shipped in the file — the file itself is about to be genuinely public. ──
+function tryLoad(secret) {
+  document.getElementById('gateErr').textContent = '';
+  fetch(`${BASE_ENDPOINT}?type=equity&secret=${encodeURIComponent(secret)}`)
+    .then(r => r.json())
+    .then(data => {
+      if (data.error) {
+        document.getElementById('gateErr').textContent = data.error;
+        localStorage.removeItem(STORAGE_KEY);
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY, secret);
+      document.getElementById('gate').style.display = 'none';
+      document.getElementById('app').style.display = 'block';
+      initApp(data);
+    })
+    .catch(err => { document.getElementById('gateErr').textContent = 'Network error: ' + err.message; });
+}
+document.getElementById('gateSubmit').onclick = () => tryLoad(document.getElementById('gateInput').value);
+document.getElementById('gateInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryLoad(e.target.value); });
+
+const savedSecret = localStorage.getItem(STORAGE_KEY);
+if (savedSecret) tryLoad(savedSecret);
+
+// ── Everything below only runs once the gate passes ──
+let chart, netSeries, grossSeries, btcSeries, allData = null, chartFitted = false, currentSecret = null;
+
+function initApp(firstData) {
+  currentSecret = localStorage.getItem(STORAGE_KEY);
+  const chartEl = document.getElementById('chart');
+
+  chart = LightweightCharts.createChart(chartEl, {
+    layout: { background: { color: 'transparent' }, textColor: '#c9d1d9' },
+    grid: { vertLines: { color: 'rgba(255,255,255,0.04)' }, horzLines: { color: 'rgba(255,255,255,0.04)' } },
+    timeScale: { borderColor: 'rgba(0,229,255,0.15)', timeVisible: false },
+    rightPriceScale: { borderColor: 'rgba(0,229,255,0.15)' },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    width: chartEl.clientWidth, height: chartEl.clientHeight,
+  });
+
+  netSeries = chart.addBaselineSeries({
+    baseValue: { type: 'price', price: 1 },
+    topLineColor: '#00FFA3', topFillColor1: 'rgba(0,255,163,0.22)', topFillColor2: 'rgba(0,255,163,0.0)',
+    bottomLineColor: '#FF2E63', bottomFillColor1: 'rgba(255,46,99,0.0)', bottomFillColor2: 'rgba(255,46,99,0.22)',
+    lineWidth: 2, priceLineVisible: false,
+    priceFormat: { type: 'price', precision: 3, minMove: 0.001 },
+  });
+  netSeries.createPriceLine({ price: 1, color: 'rgba(255,255,255,0.25)', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: 'Breakeven' });
+  grossSeries = chart.addLineSeries({ color: '#B026FF', lineWidth: 1.5, lineStyle: LightweightCharts.LineStyle.Dashed, visible: false, priceLineVisible: false, priceFormat: { type: 'price', precision: 3, minMove: 0.001 } });
+  btcSeries = chart.addLineSeries({ color: '#FFA726', lineWidth: 1.5, visible: false, priceLineVisible: false, priceFormat: { type: 'price', precision: 3, minMove: 0.001 } });
+
+  function toggle(btn, series) { series.applyOptions({ visible: series.options().visible === false }); btn.classList.toggle('active'); }
+  document.getElementById('btnNet').onclick = e => toggle(e.target, netSeries);
+  document.getElementById('btnGross').onclick = e => toggle(e.target, grossSeries);
+  document.getElementById('btnBTC').onclick = e => toggle(e.target, btcSeries);
+
+  // Fixed defaults on every load: Net on, BTC on, Gross off (unchanged).
+  btcSeries.applyOptions({ visible: true });
+  document.getElementById('btnBTC').classList.add('active');
+
+  let logScale = true;
+  chart.priceScale('right').applyOptions({ mode: LightweightCharts.PriceScaleMode.Logarithmic });
+  document.getElementById('btnLog').classList.add('active');
+  document.getElementById('btnLog').onclick = (e) => {
+    logScale = !logScale;
+    e.target.classList.toggle('active', logScale);
+    chart.priceScale('right').applyOptions({ mode: logScale ? LightweightCharts.PriceScaleMode.Logarithmic : LightweightCharts.PriceScaleMode.Normal });
+  };
+
+  document.querySelectorAll('[data-range]').forEach(btn => {
+    btn.onclick = () => {
+      if (!allData || !allData.net.length) return;
+      document.querySelectorAll('[data-range]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (btn.dataset.range === 'all') { chart.timeScale().fitContent(); return; }
+      const days = parseInt(btn.dataset.range);
+      const lastTime = allData.net[allData.net.length - 1].time;
+      const to = new Date(lastTime), from = new Date(to);
+      from.setDate(from.getDate() - days);
+      chart.timeScale().setVisibleRange({ from: from.toISOString().slice(0, 10), to: lastTime });
+    };
+  });
+
+  let activeTool = null, dragStart = null, measureRect = null, measureArrow = null;
+  const measureBox = document.createElement('div');
+  measureBox.id = 'measureBox';
+  chartEl.appendChild(measureBox);
+  const toolButtons = { measure: document.getElementById('btnMeasureTool'), price: document.getElementById('btnPriceRange'), date: document.getElementById('btnDateRange') };
+
+  function clearMeasurement() {
+    if (measureRect) { measureRect.remove(); measureRect = null; }
+    if (measureArrow) { measureArrow.remove(); measureArrow = null; }
+    measureBox.style.display = 'none'; dragStart = null;
+  }
+  function setActiveTool(tool) {
+    activeTool = (activeTool === tool) ? null : tool;
+    Object.entries(toolButtons).forEach(([key, btn]) => btn.classList.toggle('active', key === activeTool));
+    chart.applyOptions({ handleScroll: !activeTool, handleScale: !activeTool });
+    clearMeasurement();
+  }
+  toolButtons.measure.onclick = () => setActiveTool('measure');
+  toolButtons.price.onclick = () => setActiveTool('price');
+  toolButtons.date.onclick = () => setActiveTool('date');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearMeasurement(); });
+
+  chartEl.addEventListener('mousedown', (e) => {
+    if (!activeTool) return;
+    clearMeasurement();
+    const rect = chartEl.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (chart.timeScale().coordinateToTime(x) === null || netSeries.coordinateToPrice(y) === null) return;
+    dragStart = { x, y };
+    measureRect = document.createElement('div'); measureRect.className = 'measure-rect'; chartEl.appendChild(measureRect);
+  });
+  chartEl.addEventListener('mousemove', (e) => { if (!activeTool || !dragStart) return; const rect = chartEl.getBoundingClientRect(); updateMeasureReadout(dragStart.x, dragStart.y, e.clientX - rect.left, e.clientY - rect.top); });
+  chartEl.addEventListener('mouseup', (e) => { if (!activeTool || !dragStart) return; const rect = chartEl.getBoundingClientRect(); updateMeasureReadout(dragStart.x, dragStart.y, e.clientX - rect.left, e.clientY - rect.top); dragStart = null; });
+
+  function updateMeasureReadout(x1, y1, x2, y2) {
+    const t1 = chart.timeScale().coordinateToTime(x1), t2 = chart.timeScale().coordinateToTime(x2);
+    const p1 = netSeries.coordinateToPrice(y1), p2 = netSeries.coordinateToPrice(y2);
+    if (t1 === null || t2 === null || p1 === null || p2 === null) return;
+    const days = Math.round(Math.abs(new Date(t2) - new Date(t1)) / 86400000);
+    const dVal = p2 - p1, dPct = p1 !== 0 ? (dVal / p1) * 100 : 0;
+    const positive = dVal >= 0, color = positive ? '#00FFA3' : '#FF2E63';
+    if (measureRect) {
+      measureRect.style.left = Math.min(x1, x2) + 'px'; measureRect.style.top = Math.min(y1, y2) + 'px';
+      measureRect.style.width = Math.abs(x2 - x1) + 'px'; measureRect.style.height = Math.abs(y2 - y1) + 'px';
+      measureRect.style.borderColor = color; measureRect.style.background = positive ? 'rgba(0,255,163,0.12)' : 'rgba(255,46,99,0.12)';
+    }
+    if (!measureArrow) { measureArrow = document.createElement('div'); measureArrow.className = 'measure-arrow'; chartEl.appendChild(measureArrow); }
+    measureArrow.textContent = positive ? '▲' : '▼'; measureArrow.style.color = color;
+    measureArrow.style.left = (Math.min(x1, x2) + Math.abs(x2 - x1) / 2 - 8) + 'px';
+    measureArrow.style.top = (positive ? Math.min(y1, y2) - 26 : Math.max(y1, y2) + 6) + 'px';
+    const lines = [];
+    if (activeTool === 'measure' || activeTool === 'price') lines.push(`<div class="row"><span>Δ Multiple</span><span class="${positive?'pos':'neg'}">${positive?'+':''}${dVal.toFixed(4)} (${positive?'+':''}${dPct.toFixed(2)}%)</span></div>`);
+    if (activeTool === 'measure' || activeTool === 'date') lines.push(`<div class="row"><span>Period</span><span>${days} days</span></div>`);
+    if (activeTool === 'measure') {
+      const years = days / 365;
+      if (years > 0 && days >= 14 && (1 + dPct / 100) > 0) {
+        const ann = (Math.pow(1 + dPct / 100, 1 / years) - 1) * 100;
+        lines.push(`<div class="row"><span>Annualized</span><span class="${ann>=0?'pos':'neg'}">${ann>=0?'+':''}${ann.toFixed(2)}%</span></div>`);
+      }
+    }
+    measureBox.innerHTML = lines.join(''); measureBox.style.borderColor = color;
+    measureBox.style.left = Math.min(x1, x2) + 'px';
+    measureBox.style.top = Math.max(10, Math.min(y1, y2) - (lines.length * 24 + 20)) + 'px';
+    measureBox.style.display = 'block';
+  }
+
+  let privacyOn = true;
+  document.getElementById('btnPrivacy').classList.add('active');
+  document.getElementById('btnPrivacy').onclick = () => {
+    privacyOn = !privacyOn;
+    document.getElementById('btnPrivacy').classList.toggle('active', privacyOn);
+    document.querySelectorAll('.privacy-target').forEach(el => el.classList.toggle('blurred', privacyOn));
+  };
+
+  function statSentiment(value) {
+    if (value.indexOf('+') === 0) return 'pos';
+    if (value.indexOf('-') === 0) return 'neg';
+    if (value === 'AT PEAK') return 'pos';
+    const asMultiple = value.match(/^(\d+\.?\d*)x$/);
+    if (asMultiple) return parseFloat(asMultiple[1]) >= 1 ? 'pos' : 'neg';
+    return '';
+  }
+  function renderStatStrip(statStrip) {
+    const container = document.getElementById('statStrip'); container.innerHTML = '';
+    statStrip.forEach((stat, i) => {
+      const card = document.createElement('div'); card.className = 'stat-card';
+      const isPrivate = PRIVACY_INDICES.has(i), sentiment = statSentiment(stat.value);
+      card.innerHTML = `<div class="stat-value${sentiment?' '+sentiment:''}${isPrivate?' privacy-target':''}${(privacyOn&&isPrivate)?' blurred':''}">${stat.value}</div><div class="stat-label">${stat.label}</div>`;
+      container.appendChild(card);
+    });
+  }
+  function renderMetricsTable(rows) {
+    const tbody = document.getElementById('metricsBody'); tbody.innerHTML = '';
+    rows.forEach(r => {
+      const colorOf = v => v === '—' ? '' : (v.indexOf('-') === 0 ? 'neg' : 'pos');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="m-label">${r.label}</td><td class="${colorOf(r.portfolio)}">${r.portfolio}</td><td class="${colorOf(r.btc)}">${r.btc}</td><td class="${colorOf(r.delta)}">${r.delta}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+  function pickTextColorClient_(bgHex) {
+    const r = parseInt(bgHex.slice(1,3),16)/255, g = parseInt(bgHex.slice(3,5),16)/255, b = parseInt(bgHex.slice(5,7),16)/255;
+    return (0.2126*r + 0.7152*g + 0.0722*b) > 0.55 ? '#0a0e16' : '#ffffff';
+  }
+  function heatmapCellStyle(pctStr) {
+    if (!pctStr || pctStr === '—') return { bg: 'rgba(255,255,255,0.03)', fg: 'var(--text-dim)', gloss: false };
+    const pct = parseFloat(pctStr) / 100;
+    if (isNaN(pct)) return { bg: 'rgba(255,255,255,0.03)', fg: 'var(--text-dim)', gloss: false };
+    const intensity = Math.min(Math.abs(pct) * 6, 1);
+    const base = pct >= 0 ? [0,255,163] : [255,46,99], dark = [13,17,23];
+    const rgb = base.map((c,i) => Math.round(dark[i] + (c - dark[i]) * intensity));
+    const hex = '#' + rgb.map(v => v.toString(16).padStart(2,'0')).join('');
+    return { bg: hex, fg: pickTextColorClient_(hex), gloss: true };
+  }
+  function renderHeatmapTable(containerId, title, block, kind) {
+    const container = document.getElementById(containerId);
+    if (!block || !block.rows.length) { container.innerHTML = ''; return; }
+    const accentColor = kind === 'btc' ? 'var(--orange)' : 'var(--cyan)';
+    let html = `<div class="heatmap-title" style="color:${accentColor}">${title}</div><div class="heatmap-scroll"><table class="heatmap-table"><thead><tr>`;
+    block.headers.forEach(h => html += `<th>${h}</th>`);
+    html += `</tr></thead><tbody>`;
+    block.rows.forEach(row => {
+      html += '<tr>';
+      row.forEach((cell, ci) => {
+        if (ci === 0) { html += `<td class="year-cell">${cell}</td>`; }
+        else { const s = heatmapCellStyle(cell); html += `<td class="${s.gloss?'gloss-cell':''}" style="background-color:${s.bg};color:${s.fg}">${cell || '—'}</td>`; }
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    container.innerHTML = html;
+  }
+
+  function renderAll(data) {
+    allData = data;
+    netSeries.setData(data.net);
+    if (data.gross.length) grossSeries.setData(data.gross);
+    if (data.btc.length) btcSeries.setData(data.btc);
+    if (!chartFitted) {
+      chart.timeScale().fitContent();
+      chartFitted = true;
+      document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('active', b.dataset.range === 'all'));
+    }
+    if (data.statStrip) renderStatStrip(data.statStrip);
+    if (data.metricsTable) renderMetricsTable(data.metricsTable);
+    renderHeatmapTable('portMonthlyHeatmap', 'Portfolio · Monthly Returns', data.portMonthly, 'portfolio');
+    renderHeatmapTable('btcMonthlyHeatmap', 'BTC B&H · Monthly Returns', data.btcMonthly, 'btc');
+    renderHeatmapTable('portQuarterlyHeatmap', 'Portfolio · Quarterly Returns', data.portQuarterly, 'portfolio');
+    renderHeatmapTable('btcQuarterlyHeatmap', 'BTC B&H · Quarterly Returns', data.btcQuarterly, 'btc');
+    document.getElementById('status').textContent = 'Updated ' + new Date(data.updatedAt).toLocaleTimeString();
+  }
+  renderAll(firstData);
+
+  document.getElementById('btnRefresh').onclick = () => {
+    document.getElementById('status').textContent = 'Loading…';
+    fetch(`${BASE_ENDPOINT}?type=equity&secret=${encodeURIComponent(currentSecret)}`)
+      .then(r => r.json()).then(renderAll)
+      .catch(err => { document.getElementById('status').textContent = 'Fetch failed: ' + err.message; });
+  };
+
+  window.addEventListener('resize', () => chart.applyOptions({ width: chartEl.clientWidth, height: chartEl.clientHeight }));
+}
+</script>
+</body>
+</html>
